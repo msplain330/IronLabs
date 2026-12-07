@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -34,6 +35,17 @@ class Settings(BaseSettings):
 
     # Worker
     sync_interval_minutes: int = 60
+    run_scheduler: bool = False                       # run the sync/email scheduler inside the web process
+    cron_secret: str = ""                             # enables POST /api/cron/run for an external scheduler
+
+    # Set automatically by Render; used when BASE_URL isn't given
+    render_external_url: str = ""
+
+    @model_validator(mode="after")
+    def _default_base_url(self) -> "Settings":
+        if "base_url" not in self.model_fields_set and self.render_external_url:
+            self.base_url = self.render_external_url.rstrip("/")
+        return self
 
     @property
     def is_production(self) -> bool:

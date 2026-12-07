@@ -1,30 +1,28 @@
-# One-click deploy on Render: New > Blueprint > pick this repo.
-# Fill in the "sync: false" values in the Render dashboard when prompted.
-databases:
-  - name: training-hub-db
-    plan: basic-256mb
-    databaseName: traininghub
-    user: traininghub
-
+# Free deploy on Render: New > Blueprint > pick this repo.
+# The database is Neon's free Postgres (render.com's free Postgres expires after 30 days).
+# Paste Neon's connection string into DATABASE_URL when Render asks. See README "Deploy for free".
 services:
   - type: web
-    name: training-hub
+    name: ironlabs
     runtime: docker
-    plan: starter
+    plan: free
     healthCheckPath: /api/health
+    autoDeploy: true
     envVars:
       - key: ENVIRONMENT
         value: production
-      - key: DATABASE_URL
-        fromDatabase: { name: training-hub-db, property: connectionString }
+      - key: DATABASE_URL          # Neon connection string, e.g. postgresql://...neon.tech/neondb?sslmode=require
+        sync: false
       - key: SECRET_KEY
         generateValue: true
-      - key: ENCRYPTION_KEY
-        sync: false
-      - key: BASE_URL
-        sync: false
+      - key: CRON_SECRET           # copy this into the GitHub repo secret of the same name
+        generateValue: true
+      - key: RUN_SCHEDULER         # also run the jobs on a timer while the app is awake
+        value: "true"
       - key: ALLOW_SIGNUP
         value: "true"
+      # BASE_URL defaults to Render's address (RENDER_EXTERNAL_URL). Set it only for a custom domain.
+      # Optional integrations: leave blank to turn a feature off.
       - key: WHOOP_CLIENT_ID
         sync: false
       - key: WHOOP_CLIENT_SECRET
@@ -43,38 +41,3 @@ services:
         sync: false
       - key: SMTP_FROM
         sync: false
-
-  - type: worker
-    name: training-hub-worker
-    runtime: docker
-    plan: starter
-    dockerCommand: python -m app.worker
-    envVars:
-      - key: ENVIRONMENT
-        value: production
-      - key: DATABASE_URL
-        fromDatabase: { name: training-hub-db, property: connectionString }
-      - key: SECRET_KEY
-        fromService: { type: web, name: training-hub, envVarKey: SECRET_KEY }
-      - key: ENCRYPTION_KEY
-        fromService: { type: web, name: training-hub, envVarKey: ENCRYPTION_KEY }
-      - key: BASE_URL
-        fromService: { type: web, name: training-hub, envVarKey: BASE_URL }
-      - key: WHOOP_CLIENT_ID
-        fromService: { type: web, name: training-hub, envVarKey: WHOOP_CLIENT_ID }
-      - key: WHOOP_CLIENT_SECRET
-        fromService: { type: web, name: training-hub, envVarKey: WHOOP_CLIENT_SECRET }
-      - key: STRAVA_CLIENT_ID
-        fromService: { type: web, name: training-hub, envVarKey: STRAVA_CLIENT_ID }
-      - key: STRAVA_CLIENT_SECRET
-        fromService: { type: web, name: training-hub, envVarKey: STRAVA_CLIENT_SECRET }
-      - key: SMTP_HOST
-        fromService: { type: web, name: training-hub, envVarKey: SMTP_HOST }
-      - key: SMTP_PORT
-        value: "587"
-      - key: SMTP_USER
-        fromService: { type: web, name: training-hub, envVarKey: SMTP_USER }
-      - key: SMTP_PASSWORD
-        fromService: { type: web, name: training-hub, envVarKey: SMTP_PASSWORD }
-      - key: SMTP_FROM
-        fromService: { type: web, name: training-hub, envVarKey: SMTP_FROM }

@@ -18,11 +18,16 @@ def _normalize(url: str) -> str:
 DATABASE_URL = _normalize(get_settings().database_url)
 _is_sqlite = DATABASE_URL.startswith("sqlite")
 
-engine = create_engine(
-    DATABASE_URL,
-    pool_pre_ping=True,
-    connect_args={"check_same_thread": False} if _is_sqlite else {},
-)
+
+def engine_kwargs(url: str) -> dict:
+    if url.startswith("sqlite"):
+        return {"pool_pre_ping": True, "connect_args": {"check_same_thread": False}}
+    # Hosted Postgres (Neon, Supabase, Render) often sits behind PgBouncer in transaction mode,
+    # which breaks psycopg's automatic server-side prepared statements.
+    return {"pool_pre_ping": True, "pool_recycle": 300, "connect_args": {"prepare_threshold": None}}
+
+
+engine = create_engine(DATABASE_URL, **engine_kwargs(DATABASE_URL))
 
 if _is_sqlite:
     @event.listens_for(engine, "connect")

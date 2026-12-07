@@ -1,5 +1,8 @@
 import logging
+from contextlib import asynccontextmanager
 from pathlib import Path
+
+from apscheduler.schedulers.background import BackgroundScheduler
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -8,7 +11,8 @@ from sqlalchemy import text
 
 from .config import get_settings
 from .db import engine
-from .routers import auth, connect, core, records
+from . import worker
+from .routers import auth, connect, core, cron, records
 
 settings = get_settings()
 logging.basicConfig(level=logging.INFO)
@@ -16,9 +20,24 @@ logging.basicConfig(level=logging.INFO)
 if settings.is_production and settings.secret_key in ("", "change-me"):
     raise RuntimeError("Set SECRET_KEY to a long random value before running in production.")
 
-app = FastAPI(title=settings.app_name, docs_url=None if settings.is_production else "/api/docs", redoc_url=None)
 
-for r in (auth.router, core.router, records.router, connect.router):
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    sched = None
+    if get_settings().run_scheduler:
+        sched = BackgroundScheduler(timezone="UTC")
+        worker.add_jobs(sched)
+        sched.start()
+    yield
+    if sched:
+        sched.shutdown(wait=False)
+
+
+app = FastAPI(title=settings.app_name, docs_url=None if settings.is_production else "/api/docs", redoc_url=None,
+              lifespan=lifespan)
+
+for r in (auth.router, core.router, records.router, connect.router, cron.router):
     app.include_router(r)
 
 

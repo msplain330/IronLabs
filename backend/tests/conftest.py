@@ -4,7 +4,8 @@ import tempfile
 from pathlib import Path
 
 _tmp = tempfile.mkdtemp()
-os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/test.db"
+# Set TEST_DATABASE_URL to run the suite against Postgres; the tables are dropped and recreated per test.
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{_tmp}/test.db"
 os.environ["SECRET_KEY"] = "test-secret-key-0123456789abcdef"
 os.environ["BASE_URL"] = "https://hub.example.com"
 os.environ["WHOOP_CLIENT_ID"] = "wid"

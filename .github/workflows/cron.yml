@@ -1,0 +1,31 @@
+# Hourly WHOOP/Strava sync + Sunday email check for the free Render deploy.
+# The free web service sleeps when idle; this wakes it and runs the jobs once.
+# Needs two repository secrets (Settings > Secrets and variables > Actions):
+#   APP_URL      e.g. https://ironlabs.onrender.com  (no trailing slash)
+#   CRON_SECRET  the CRON_SECRET value from the Render service's Environment tab
+name: Scheduled jobs
+
+on:
+  schedule:
+    - cron: "17 * * * *"   # every hour at :17 (off the top of the hour, when GitHub is busiest)
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger sync and email jobs
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "::notice::APP_URL or CRON_SECRET secret not set; skipping."
+            exit 0
+          fi
+          # First request may take ~60s while Render wakes the app.
+          curl --fail --silent --show-error --retry 4 --retry-delay 20 --retry-all-errors --max-time 90 \
+            -X POST -H "X-Cron-Secret: $CRON_SECRET" "$APP_URL/api/cron/run"

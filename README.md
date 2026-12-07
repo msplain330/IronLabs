@@ -24,15 +24,31 @@ Stop with `docker compose down` (your data stays in the `pgdata` volume).
 
 Pick one. All of them need HTTPS, which these hosts give you automatically.
 
-### Option A: Render (easiest)
+### Option A: Deploy for free (Render + Neon + GitHub Actions)
 
-1. Push this folder to a GitHub repo.
-2. In Render: **New → Blueprint**, pick the repo. It reads `render.yaml` and creates the database, the web service and the worker.
-3. When asked, fill in:
-   - `BASE_URL`: the address Render gives the web service, e.g. `https://training-hub.onrender.com` (you can set it after the first deploy, then redeploy)
-   - `ENCRYPTION_KEY`: run `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`
-   - The WHOOP, Strava and SMTP values from sections 3–5 (leave blank to turn a feature off)
-4. Open the URL, sign up, import your Sheet.
+Costs $0. Trade-off: Render's free tier puts the app to sleep after ~15 minutes without visitors, so the first open after a break takes 30–60 seconds. An hourly GitHub Actions job wakes it to run the WHOOP/Strava sync and the Sunday email.
+
+**1. Database (Neon, free Postgres)**
+1. Sign up at https://neon.tech and create a project (pick the region closest to you, e.g. US East).
+2. On the project dashboard click **Connect**, and copy the connection string. It looks like
+   `postgresql://neondb_owner:...@ep-xxxx.us-east-2.aws.neon.tech/neondb?sslmode=require`.
+   Either the pooled or the direct string works. Keep it private: it contains the database password.
+
+**2. App (Render, free web service)**
+1. Sign up at https://render.com with your GitHub account.
+2. **New → Blueprint**, pick this repo. Render reads `render.yaml`.
+3. When it asks for `DATABASE_URL`, paste the Neon string. Leave the WHOOP, Strava and SMTP values blank for now (sections 3–5 explain them; you can add them later under the service's **Environment** tab).
+4. Click **Apply**. The first build takes a few minutes. The app creates its tables on startup.
+5. Open the address Render shows (e.g. `https://ironlabs.onrender.com`), create your account, then turn off sign-ups if you want (`ALLOW_SIGNUP=false` in Environment).
+
+**3. Hourly jobs (GitHub Actions, free)**
+1. In Render, open the service's **Environment** tab and copy the generated `CRON_SECRET`.
+2. In GitHub: this repo → **Settings → Secrets and variables → Actions → New repository secret**. Add:
+   - `APP_URL`: your Render address, no trailing slash
+   - `CRON_SECRET`: the value from step 1
+3. **Actions → Scheduled jobs → Run workflow** to test it. A green check means the app answered.
+
+Notes: GitHub pauses scheduled workflows after 60 days without any repo activity; it emails you, and one click re-enables it. Render's free plan includes 750 hours a month, enough for one service. To remove the sleep, change `plan: free` to `plan: starter` in `render.yaml` (paid).
 
 ### Option B: Any server with Docker (DigitalOcean, Lightsail, a home server)
 
@@ -55,6 +71,8 @@ your-domain.com {
 Deploy the `Dockerfile` twice from the same image:
 - **web:** default command (runs migrations, then serves on `$PORT`)
 - **worker:** command `python -m app.worker`
+
+Or run a single service with `RUN_SCHEDULER=true` instead of the worker.
 
 Give both the same environment variables and a Postgres `DATABASE_URL`.
 
@@ -101,6 +119,7 @@ Each person can turn the email on in Settings. It goes out Sunday evening (7 PM 
 | `backend/app/metrics.py` | Paces (Riegel from your half or tune-up), weekly planned vs. logged, load ratio (this week ÷ 4-week average), WHOOP training call and trend flags, shoe and bike-part wear |
 | `backend/app/integrations/` | WHOOP v2 and Strava v3 OAuth + sync, with token refresh and encrypted token storage |
 | `backend/app/jobs.py`, `worker.py` | Hourly sync for everyone, Sunday email, calendar feed |
+| `backend/app/routers/cron.py`, `.github/workflows/cron.yml` | `POST /api/cron/run` (needs `CRON_SECRET`) so an hourly GitHub Action can wake a sleeping free host and run the jobs |
 | `backend/app/importer.py` | One-time import from the Google Sheet's .xlsx |
 | `frontend/src/pages/` | Today, Log, Plan, Weekly, Progress, Recovery, Strength, Gear, Fueling, Settings |
 
@@ -117,7 +136,7 @@ Each person can turn the email on in Settings. It goes out Sunday evening (7 PM 
 python -m venv .venv && . .venv/bin/activate
 pip install -r backend/requirements-dev.txt
 cd backend && alembic upgrade head && uvicorn app.main:app --reload    # http://localhost:8000/api/docs
-pytest                                                                   # 24 tests
+pytest                                                                   # 32 tests
 
 # Frontend (second terminal)
 cd frontend && npm install && npm run dev                                # http://localhost:5173, proxies /api to :8000
