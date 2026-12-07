@@ -1,0 +1,43 @@
+# Local or single-server deployment: docker compose up -d --build
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: traininghub
+      POSTGRES_USER: traininghub
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-traininghub}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U traininghub -d traininghub"]
+      interval: 5s
+      retries: 10
+
+  web:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://traininghub:${POSTGRES_PASSWORD:-traininghub}@db:5432/traininghub
+    ports:
+      - "${WEB_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  worker:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://traininghub:${POSTGRES_PASSWORD:-traininghub}@db:5432/traininghub
+    command: ["python", "-m", "app.worker"]
+    healthcheck:
+      disable: true
+    depends_on:
+      web:
+        condition: service_started
+
+volumes:
+  pgdata:

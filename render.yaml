@@ -1,0 +1,80 @@
+# One-click deploy on Render: New > Blueprint > pick this repo.
+# Fill in the "sync: false" values in the Render dashboard when prompted.
+databases:
+  - name: training-hub-db
+    plan: basic-256mb
+    databaseName: traininghub
+    user: traininghub
+
+services:
+  - type: web
+    name: training-hub
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        fromDatabase: { name: training-hub-db, property: connectionString }
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ENCRYPTION_KEY
+        sync: false
+      - key: BASE_URL
+        sync: false
+      - key: ALLOW_SIGNUP
+        value: "true"
+      - key: WHOOP_CLIENT_ID
+        sync: false
+      - key: WHOOP_CLIENT_SECRET
+        sync: false
+      - key: STRAVA_CLIENT_ID
+        sync: false
+      - key: STRAVA_CLIENT_SECRET
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+
+  - type: worker
+    name: training-hub-worker
+    runtime: docker
+    plan: starter
+    dockerCommand: python -m app.worker
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        fromDatabase: { name: training-hub-db, property: connectionString }
+      - key: SECRET_KEY
+        fromService: { type: web, name: training-hub, envVarKey: SECRET_KEY }
+      - key: ENCRYPTION_KEY
+        fromService: { type: web, name: training-hub, envVarKey: ENCRYPTION_KEY }
+      - key: BASE_URL
+        fromService: { type: web, name: training-hub, envVarKey: BASE_URL }
+      - key: WHOOP_CLIENT_ID
+        fromService: { type: web, name: training-hub, envVarKey: WHOOP_CLIENT_ID }
+      - key: WHOOP_CLIENT_SECRET
+        fromService: { type: web, name: training-hub, envVarKey: WHOOP_CLIENT_SECRET }
+      - key: STRAVA_CLIENT_ID
+        fromService: { type: web, name: training-hub, envVarKey: STRAVA_CLIENT_ID }
+      - key: STRAVA_CLIENT_SECRET
+        fromService: { type: web, name: training-hub, envVarKey: STRAVA_CLIENT_SECRET }
+      - key: SMTP_HOST
+        fromService: { type: web, name: training-hub, envVarKey: SMTP_HOST }
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        fromService: { type: web, name: training-hub, envVarKey: SMTP_USER }
+      - key: SMTP_PASSWORD
+        fromService: { type: web, name: training-hub, envVarKey: SMTP_PASSWORD }
+      - key: SMTP_FROM
+        fromService: { type: web, name: training-hub, envVarKey: SMTP_FROM }
