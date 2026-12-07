@@ -1,0 +1,18 @@
+[build]
+  # The deployable site is the React + Vite app in frontend/
+  base = "frontend"
+  # Install from the lockfile first so tsc/vite (devDependencies) are always present,
+  # even when the build runs without Netlify's automatic dependency install step.
+  command = "npm ci && npm run build"
+  # Relative to base: Vite writes to frontend/dist
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+# The app uses client-side routing (React Router BrowserRouter), so deep links
+# like /plan or /settings must fall back to index.html instead of 404ing.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
